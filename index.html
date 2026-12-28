@@ -442,7 +442,7 @@ footer p { color: var(--text-secondary); font-size: 0.82rem; max-width: 480px; m
 <div class="detail-modal" id="productDetailModal" role="dialog" aria-modal="true" aria-labelledby="pdTitle">
   <div class="pd-header"><span class="pd-header-eyebrow" id="pdCategoryLabel">· Colección ·</span><button type="button" class="close-cart" onclick="closeProductDetail()" aria-label="Cerrar detalle">&times;</button></div>
   <div class="pd-body">
-    <div class="pd-hero-img-box"><img id="pdMainImg" src="" alt=""></div>
+    <div class="pd-hero-img-box"><img id="pdMainImg" src="" alt="" referrerpolicy="no-referrer" onerror="handleImgFallback(this)"></div>
     <div class="pd-thumbs-row" id="pdThumbsRow"></div>
     <h2 class="pd-title" id="pdTitle">Producto</h2>
     <div class="pd-price-row">
@@ -467,7 +467,7 @@ footer p { color: var(--text-secondary); font-size: 0.82rem; max-width: 480px; m
   <div class="vm-handle"></div>
   <div class="vm-header"><h3 id="vmTitle">Variantes</h3><button type="button" class="close-cart" onclick="closeVariantModal()" aria-label="Cerrar variantes">&times;</button></div>
   <div class="vm-body">
-    <div class="vm-product-summary"><img id="vmMainImg" src="" alt=""><div class="vm-product-meta"><h4 id="vmProductName">Producto</h4><div class="vm-unit-price" id="vmProductPrice">Q0.00</div><div class="vm-unit-sub">Selección de color y cantidad</div></div></div>
+    <div class="vm-product-summary"><img id="vmMainImg" src="" alt="" referrerpolicy="no-referrer" onerror="handleImgFallback(this)"><div class="vm-product-meta"><h4 id="vmProductName">Producto</h4><div class="vm-unit-price" id="vmProductPrice">Q0.00</div><div class="vm-unit-sub">Selección de color y cantidad</div></div></div>
     <div class="vm-section-title" id="vmColorCountTitle">Color (0)</div>
     <div class="vm-color-list" id="vmColorList"></div>
   </div>
@@ -774,7 +774,7 @@ function renderCatalog(list = products) {
     const currentState = selectedProductState[product.id] || { color: initialVariant.name, image: initialVariant.image };
     const swatchesHTML = product.colors.map(c => `
       <button type="button" class="color-swatch ${c.name === currentState.color ? 'selected' : ''} ${c.stock <= 0 ? 'is-out' : ''}"
-        style="background-color: ${c.hex};" title="${c.name}${c.stock <= 0 ? ' (Agotado)' : ''}"
+        style="background-color: ${c.hex};" title="${escapeAttr(c.name)}${c.stock <= 0 ? ' (Agotado)' : ''}"
         onclick="selectColor('${escapeAttr(product.id)}', '${escapeAttr(c.name)}', '${escapeAttr(c.image)}', this, event)"></button>
     `).join('');
     const card = document.createElement('article');
@@ -782,7 +782,7 @@ function renderCatalog(list = products) {
     card.innerHTML = `
       <div class="product-img-wrapper" style="cursor: pointer;" onclick="openProductDetail('${escapeAttr(product.id)}')">
         <span class="category-badge">${product.category}</span>
-        <img id="img-${product.id}" src="${currentState.image}" alt="${product.name}" loading="eager" decoding="async" onerror="handleImgFallback(this)">>
+        <img id="img-${product.id}" src="${currentState.image}" alt="${escapeAttr(product.name)}" loading="eager" decoding="async" referrerpolicy="no-referrer" onerror="handleImgFallback(this)">
       </div>
       <div class="product-info">
         <h3 class="product-title" style="cursor: pointer;" onclick="openProductDetail('${escapeAttr(product.id)}')">${product.name}</h3>
@@ -802,7 +802,6 @@ function renderCatalog(list = products) {
 }
 
 const preloadedVariantImages = new Map();
-
 function handleImgFallback(imgEl) {
   if (!imgEl || imgEl.dataset.fbDone) return;
   imgEl.dataset.fbDone = "1";
@@ -814,22 +813,25 @@ function handleImgFallback(imgEl) {
     ? `https://drive.google.com/thumbnail?id=${id}&sz=w1000`
     : `https://lh3.googleusercontent.com/d/${id}`;
 }
-
-  
 function preloadAllVariantImages() {
-  products.forEach(p => {
-    p.colors.forEach(c => {
-      if (c.image && !preloadedVariantImages.has(c.image)) {
-        const preImg = new Image();
-        preImg.decoding = 'async';
-        preImg.src = c.image;
-        preloadedVariantImages.set(c.image, preImg);
-      }
-    });
+  const esMovil = window.matchMedia && window.matchMedia("(max-width: 768px)").matches;
+  const lista = esMovil
+    ? products.map(p => p.colors[0]?.image).filter(Boolean)
+    : products.flatMap(p => p.colors.map(c => c.image)).filter(Boolean);
+
+  lista.slice(0, esMovil ? 8 : 30).forEach((url) => {
+    if (!preloadedVariantImages.has(url)) {
+      const img = new Image();
+      img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
+      img.src = url;
+      preloadedVariantImages.set(url, img);
+    }
   });
 }
 function swapImageSmooth(imgEl, imageUrl) {
   if (!imgEl || !imageUrl || imgEl.getAttribute('src') === imageUrl) return;
+  delete imgEl.dataset.fbDone;
   const cached = preloadedVariantImages.get(imageUrl);
   if (cached && cached.complete && cached.naturalWidth > 0) {
     imgEl.classList.remove('img-loading-pulse');
@@ -838,6 +840,7 @@ function swapImageSmooth(imgEl, imageUrl) {
   }
   imgEl.classList.add('img-loading-pulse');
   const loader = new Image();
+  loader.referrerPolicy = 'no-referrer';
   loader.onload = () => { preloadedVariantImages.set(imageUrl, loader); imgEl.src = imageUrl; imgEl.classList.remove('img-loading-pulse'); };
   loader.onerror = () => { imgEl.src = imageUrl; imgEl.classList.remove('img-loading-pulse'); };
   loader.src = imageUrl;
@@ -859,8 +862,10 @@ function openProductDetail(productId) {
   const activeVar = product.colors.find(c => c.name === currentState.color) || product.colors[0];
 
   document.getElementById('pdCategoryLabel').textContent = `· ${product.category} ·`;
-  document.getElementById('pdMainImg').src = currentState.image;
-  document.getElementById('pdMainImg').alt = product.name;
+  const mainImg = document.getElementById('pdMainImg');
+  delete mainImg.dataset.fbDone;
+  mainImg.src = currentState.image;
+  mainImg.alt = product.name;
   document.getElementById('pdTitle').textContent = product.name;
 
   const priceWrap = document.getElementById('pdPriceWrap');
@@ -891,7 +896,7 @@ function openProductDetail(productId) {
   document.getElementById('pdThumbsRow').innerHTML = product.colors.map(c => `
     <button type="button" class="pd-thumb-btn ${c.name === currentState.color ? 'active' : ''}"
       onclick="selectDetailVariant('${escapeAttr(product.id)}', '${escapeAttr(c.name)}', '${escapeAttr(c.image)}', this)">
-      <img src="${c.image}" alt="${c.name}"><span>${c.name}</span>
+      <img src="${c.image}" alt="${escapeAttr(c.name)}" referrerpolicy="no-referrer" onerror="handleImgFallback(this)"><span>${c.name}</span>
     </button>
   `).join('');
   document.getElementById('pdAddCartBtn').onclick = () => openVariantModal(product.id, 'cart');
@@ -947,7 +952,9 @@ function openVariantModal(productId, mode = 'cart') {
     variantDraftQuantities[c.name] = (c.name === preselectedColor && maxAvail > 0) ? 1 : 0;
   });
   const activeColorObj = product.colors.find(c => c.name === preselectedColor) || product.colors[0];
-  document.getElementById('vmMainImg').src = activeColorObj.image;
+  const vmImg = document.getElementById('vmMainImg');
+  delete vmImg.dataset.fbDone;
+  vmImg.src = activeColorObj.image;
   document.getElementById('vmProductName').textContent = product.name;
   document.getElementById('vmProductPrice').textContent = `Q${product.price.toFixed(2)}`;
   document.getElementById('vmColorCountTitle').textContent = `Color (${product.colors.length})`;
@@ -993,7 +1000,7 @@ function renderVariantRows() {
     return `
       <div class="vm-color-row ${qty > 0 ? 'has-qty' : ''}">
         <div class="vm-color-left" onclick="previewVariantImage('${escapeAttr(c.image)}')">
-          <div class="vm-thumb-wrap"><img src="${c.image}" alt="${c.name}"><span class="vm-color-dot" style="background-color: ${c.hex};"></span></div>
+          <div class="vm-thumb-wrap"><img src="${c.image}" alt="${escapeAttr(c.name)}" referrerpolicy="no-referrer" onerror="handleImgFallback(this)"><span class="vm-color-dot" style="background-color: ${c.hex};"></span></div>
           <div>
             <span class="vm-color-name">${c.name}</span>
             ${stockNote}
@@ -1199,7 +1206,7 @@ function updateCartUI() {
     const atMax = typeof item.maxStock === "number" && item.qty >= item.maxStock;
     return `
     <div class="cart-item">
-      <img src="${item.image}" alt="${item.name}">
+      <img src="${item.image}" alt="${escapeAttr(item.name)}" referrerpolicy="no-referrer" onerror="handleImgFallback(this)">
       <div class="cart-item-details">
         <div class="cart-item-title">${item.name}</div>
         <div class="cart-item-variant">${item.color} · Q${item.price.toFixed(2)}</div>
