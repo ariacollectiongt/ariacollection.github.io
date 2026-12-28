@@ -782,7 +782,7 @@ function renderCatalog(list = products) {
     card.innerHTML = `
       <div class="product-img-wrapper" style="cursor: pointer;" onclick="openProductDetail('${escapeAttr(product.id)}')">
         <span class="category-badge">${product.category}</span>
-        <img id="img-${product.id}" src="${currentState.image}" alt="${product.name}" loading="lazy">
+        <img id="img-${product.id}" src="${currentState.image}" alt="${product.name}" loading="eager" decoding="async" onerror="handleImgFallback(this)">>
       </div>
       <div class="product-info">
         <h3 class="product-title" style="cursor: pointer;" onclick="openProductDetail('${escapeAttr(product.id)}')">${product.name}</h3>
@@ -802,6 +802,20 @@ function renderCatalog(list = products) {
 }
 
 const preloadedVariantImages = new Map();
+
+function handleImgFallback(imgEl) {
+  if (!imgEl || imgEl.dataset.fbDone) return;
+  imgEl.dataset.fbDone = "1";
+  const src = imgEl.getAttribute("src") || "";
+  const match = src.match(/\/d\/([a-zA-Z0-9_-]+)/) || src.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (!match) return;
+  const id = match[1];
+  imgEl.src = src.includes("lh3.googleusercontent.com")
+    ? `https://drive.google.com/thumbnail?id=${id}&sz=w1000`
+    : `https://lh3.googleusercontent.com/d/${id}`;
+}
+
+  
 function preloadAllVariantImages() {
   products.forEach(p => {
     p.colors.forEach(c => {
